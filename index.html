@@ -1,1 +1,178 @@
-<\!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>渋谷交差点シミュレーター</title><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Noto Sans JP',sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2rem}h1{font-size:2.5rem;margin-bottom:.5rem}.sub{color:#94a3b8;margin-bottom:2rem}.badge{display:inline-block;padding:.4rem 1rem;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.3);border-radius:999px;color:#38bdf8;font-size:.85rem;margin-bottom:1.5rem}.desc{max-width:400px;color:#94a3b8;line-height:1.8}.wip{margin-top:2rem;padding:1rem 2rem;background:rgba(255,255,255,.05);border-radius:8px;font-size:.85rem;color:#64748b}</style></head><body><div style="font-size:4rem;margin-bottom:1rem">🚧</div><h1>🚶 渋谷交差点 渋谷交差点シミュレーター</h1><p class="sub">shibuya-crossing-sim</p><div class="badge">開発中</div><p class="desc">このアプリは現在開発中です。もうすぐ遊べるようになります！</p><div class="wip">🛠 Under Construction — Coming Soon</div></body></html>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>渋谷スクランブル交差点シミュ</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Hiragino Kaku Gothic ProN',sans-serif;background:#1a1a1a;color:#e0e0e0;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+h1{font-size:1.2rem;padding:.6rem;color:#ff6b6b;letter-spacing:.15em}
+canvas{display:block;border:1px solid #333;cursor:pointer}
+.controls{display:flex;gap:.5rem;padding:.5rem;flex-wrap:wrap;justify-content:center;max-width:500px}
+.ctrl-btn{padding:.5rem 1rem;border:1px solid #444;background:#2a2a2a;color:#e0e0e0;cursor:pointer;font-family:inherit;font-size:.75rem;border-radius:4px;transition:all .2s}
+.ctrl-btn:hover{background:#3a3a3a}
+.ctrl-btn.active{border-color:#ff6b6b;color:#ff6b6b}
+.hud{display:flex;gap:1rem;padding:.4rem .8rem;font-size:.75rem;color:#aaa;flex-wrap:wrap;justify-content:center}
+.hud span{display:inline-flex;align-items:center;gap:.3rem}
+.signal{width:12px;height:12px;border-radius:50%;display:inline-block}
+.signal.red{background:#f44336;box-shadow:0 0 8px #f44336}
+.signal.green{background:#4caf50;box-shadow:0 0 8px #4caf50}
+.signal.yellow{background:#ffc107;box-shadow:0 0 8px #ffc107}
+.score-bar{font-size:.7rem;color:#888;padding:.3rem}
+</style>
+</head>
+<body>
+<h1>渋谷スクランブル交差点シミュ</h1>
+<div class="hud" id="hud">
+  <span>信号: <span class="signal red" id="sigLight"></span> <span id="sigText">赤</span></span>
+  <span>歩行者: <span id="pedCount">0</span></span>
+  <span>車両: <span id="carCount">0</span></span>
+  <span>通過: <span id="crossed">0</span></span>
+  <span>事故: <span id="accidents" style="color:#f44336">0</span></span>
+  <span>時刻: <span id="clock">12:00</span></span>
+</div>
+<canvas id="sim" width="500" height="500"></canvas>
+<div class="controls">
+  <button class="ctrl-btn" onclick="toggleSignal()">🚦 信号切替</button>
+  <button class="ctrl-btn" onclick="toggleAuto()" id="autoBtn">🤖 自動モード</button>
+  <button class="ctrl-btn" onclick="addPeds()">🚶 歩行者追加</button>
+  <button class="ctrl-btn" onclick="addCars()">🚗 車両追加</button>
+  <button class="ctrl-btn" onclick="toggleRush()" id="rushBtn">⚡ ラッシュ</button>
+</div>
+<div class="score-bar" id="score">安全運行中</div>
+<script>
+const C=document.getElementById('sim'),ctx=C.getContext('2d');
+const W=500,H=500,RW=80;
+let signal='red',sigTimer=0,autoMode=true,rush=false,accidents=0,crossed=0,simTime=720;
+let peds=[],cars=[];
+const roadX=(W-RW)/2,roadX2=(W+RW)/2,roadY=(H-RW)/2,roadY2=(H+RW)/2;
+
+function rng(a,b){return a+Math.random()*(b-a)}
+function spawnPed(){
+  const side=Math.floor(Math.random()*4);let x,y,tx,ty;
+  if(side===0){x=rng(0,roadX-10);y=rng(0,roadY-10);tx=rng(roadX2+10,W);ty=rng(roadY2+10,H)}
+  else if(side===1){x=rng(roadX2+10,W);y=rng(0,roadY-10);tx=rng(0,roadX-10);ty=rng(roadY2+10,H)}
+  else if(side===2){x=rng(0,roadX-10);y=rng(roadY2+10,H);tx=rng(roadX2+10,W);ty=rng(0,roadY-10)}
+  else{x=rng(roadX2+10,W);y=rng(roadY2+10,H);tx=rng(0,roadX-10);ty=rng(0,roadY-10)}
+  const spd=rush?1.8+Math.random():1+Math.random()*.6;
+  peds.push({x,y,tx,ty,spd,r:2+Math.random()*1.5,color:`hsl(${Math.random()*360},60%,65%)`});
+}
+function spawnCar(dir){
+  const d=dir||['n','s','e','w'][Math.floor(Math.random()*4)];
+  let x,y,vx=0,vy=0;const spd=rush?2.5:1.5+Math.random();
+  if(d==='n'){x=roadX+20+Math.random()*20;y=H+10;vy=-spd}
+  else if(d==='s'){x=roadX+40+Math.random()*20;y=-10;vy=spd}
+  else if(d==='e'){x=-10;y=roadY+20+Math.random()*20;vx=spd}
+  else{x=W+10;y=roadY+40+Math.random()*20;vx=-spd}
+  cars.push({x,y,vx,vy,w:d==='n'||d==='s'?12:24,h:d==='n'||d==='s'?24:12,color:`hsl(${Math.random()*60+10},70%,50%)`});
+}
+function toggleSignal(){
+  if(signal==='red'){signal='yellow';sigTimer=60}
+  else if(signal==='green'){signal='yellow';sigTimer=60}
+  else{signal=signal==='yellow'?'green':'red'}
+  updateSignalUI();
+}
+function updateSignalUI(){
+  const l=document.getElementById('sigLight');l.className='signal '+signal;
+  document.getElementById('sigText').textContent=signal==='red'?'赤(車通行)':signal==='green'?'青(歩行者通行)':'黄';
+}
+function toggleAuto(){autoMode=!autoMode;document.getElementById('autoBtn').classList.toggle('active',autoMode)}
+function addPeds(){for(let i=0;i<10;i++)spawnPed()}
+function addCars(){for(let i=0;i<3;i++)spawnCar()}
+function toggleRush(){rush=!rush;document.getElementById('rushBtn').classList.toggle('active',rush)}
+
+function inRoad(x,y){return x>roadX&&x<roadX2||y>roadY&&y<roadY2}
+function inIntersection(x,y){return x>roadX&&x<roadX2&&y>roadY&&y<roadY2}
+
+function update(){
+  sigTimer++;
+  if(autoMode&&sigTimer>300){toggleSignal();sigTimer=0}
+  if(sigTimer===60&&signal==='yellow'){signal=signal==='yellow'?(peds.length>cars.length*2?'green':'red'):'red';updateSignalUI();sigTimer=0}
+  simTime+=0.05;if(simTime>=1440)simTime=0;
+  const h=Math.floor(simTime/60),m=Math.floor(simTime%60);
+  document.getElementById('clock').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+
+  // Spawn
+  if(Math.random()<(rush?.15:.05))spawnPed();
+  if(Math.random()<(rush?.06:.02))spawnCar();
+
+  // Update peds
+  peds.forEach(p=>{
+    const canWalk=signal==='green'||!inRoad(p.x,p.y);
+    if(canWalk||!inIntersection(p.x,p.y)){
+      const dx=p.tx-p.x,dy=p.ty-p.y,dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist>2){p.x+=dx/dist*p.spd;p.y+=dy/dist*p.spd}else{p.done=true;crossed++}
+    }
+  });
+  peds=peds.filter(p=>!p.done&&p.x>-20&&p.x<W+20&&p.y>-20&&p.y<H+20);
+
+  // Update cars
+  cars.forEach(c=>{
+    const canDrive=signal==='red'||signal==='yellow';
+    const nearInt=Math.abs(c.x-W/2)<60&&Math.abs(c.y-H/2)<60;
+    if(canDrive||!nearInt){c.x+=c.vx;c.y+=c.vy}
+    // Check ped collision
+    if(nearInt&&signal==='green'){
+      peds.forEach(p=>{
+        if(Math.abs(p.x-c.x)<10&&Math.abs(p.y-c.y)<10){accidents++;p.done=true}
+      });
+    }
+  });
+  cars=cars.filter(c=>c.x>-30&&c.x<W+30&&c.y>-30&&c.y<H+30);
+
+  document.getElementById('pedCount').textContent=peds.length;
+  document.getElementById('carCount').textContent=cars.length;
+  document.getElementById('crossed').textContent=crossed;
+  document.getElementById('accidents').textContent=accidents;
+  document.getElementById('score').textContent=accidents===0?'安全運行中 - 事故ゼロ！':'事故発生: '+accidents+'件 - 注意してください！';
+}
+
+function draw(){
+  const night=simTime>1080||simTime<360;
+  ctx.fillStyle=night?'#0d0d0d':'#2a2a2a';ctx.fillRect(0,0,W,H);
+  // Sidewalks
+  ctx.fillStyle=night?'#1a1a1a':'#3a3a3a';ctx.fillRect(0,0,W,H);
+  // Roads
+  ctx.fillStyle=night?'#222':'#444';
+  ctx.fillRect(roadX,0,RW,H);ctx.fillRect(0,roadY,W,RW);
+  // Crosswalk stripes
+  ctx.fillStyle='rgba(255,255,255,.6)';
+  for(let i=0;i<8;i++){ctx.fillRect(roadX+5+i*9,roadY-15,6,12);ctx.fillRect(roadX+5+i*9,roadY2+3,6,12);
+    ctx.fillRect(roadX-15,roadY+5+i*9,12,6);ctx.fillRect(roadX2+3,roadY+5+i*9,12,6)}
+  // Diagonal crosswalks
+  ctx.strokeStyle='rgba(255,255,255,.3)';ctx.lineWidth=2;ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(roadX,roadY);ctx.lineTo(roadX2,roadY2);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(roadX2,roadY);ctx.lineTo(roadX,roadY2);ctx.stroke();
+  ctx.setLineDash([]);
+  // Center marker
+  ctx.strokeStyle='#555';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,roadY);ctx.moveTo(W/2,roadY2);ctx.lineTo(W/2,H);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,H/2);ctx.lineTo(roadX,H/2);ctx.moveTo(roadX2,H/2);ctx.lineTo(W,H/2);ctx.stroke();
+  // Signal lights
+  const sigColor=signal==='red'?'#f44336':signal==='green'?'#4caf50':'#ffc107';
+  [[roadX-8,roadY-8],[roadX2+8,roadY-8],[roadX-8,roadY2+8],[roadX2+8,roadY2+8]].forEach(([x,y])=>{
+    ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=sigColor;ctx.fill();
+    ctx.shadowBlur=10;ctx.shadowColor=sigColor;ctx.fill();ctx.shadowBlur=0;
+  });
+  // Buildings hint
+  ctx.fillStyle=night?'#111':'#333';
+  [[5,5,roadX-15,roadY-15],[roadX2+10,5,W-roadX2-15,roadY-15],[5,roadY2+10,roadX-15,H-roadY2-15],[roadX2+10,roadY2+10,W-roadX2-15,H-roadY2-15]].forEach(([x,y,w,h])=>{
+    ctx.fillRect(x,y,w,h);if(night){for(let i=0;i<5;i++){ctx.fillStyle=Math.random()>.5?'#ff8':'#555';ctx.fillRect(x+Math.random()*w,y+Math.random()*h,3,3)}ctx.fillStyle='#111'}
+  });
+  // Cars
+  cars.forEach(c=>{ctx.fillStyle=c.color;ctx.fillRect(c.x-c.w/2,c.y-c.h/2,c.w,c.h)});
+  // Pedestrians
+  peds.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.color;ctx.fill()});
+}
+
+function gameLoop(){update();draw();requestAnimationFrame(gameLoop)}
+// Initial population
+for(let i=0;i<25;i++)spawnPed();
+for(let i=0;i<5;i++)spawnCar();
+updateSignalUI();
+document.getElementById('autoBtn').classList.add('active');
+gameLoop();
+</script>
+</body>
+</html>
