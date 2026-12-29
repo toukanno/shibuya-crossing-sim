@@ -19,3 +19,11 @@ open index.html
 
 - ブラウザだけで完結する渋谷スクランブル交差点シミュアプリ
 - データはlocalStorageに保存（該当する場合）
+
+## デモ
+
+https://toukanno.github.io/shibuya-crossing-sim/
+
+## ライセンス
+
+[MIT License](LICENSE)
